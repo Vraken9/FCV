@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YOLO Object Detection — Kamera Live</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        :root {
+            --bg: #fafafa;
+            --surface: #ffffff;
+            --surface-subtle: #f4f4f5;
+            --border: #e4e4e7;
+            --dot: rgba(24, 24, 27, 0.08);
+            --thumb-bg: #18181b;
+            --track-bg: #e4e4e7;
+        }
+        html.dark {
+            --bg: #0a0a0b;
+            --surface: #111113;
+            --surface-subtle: #18181b;
+            --border: #242428;
+            --dot: rgba(255, 255, 255, 0.07);
+            --thumb-bg: #fafafa;
+            --track-bg: #27272a;
+        }
+
+        body {
+            background-color: var(--bg);
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .dot-bg {
+            background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+            background-size: 20px 20px;
+            -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 55%, transparent 100%);
+            mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 55%, transparent 100%);
+        }
+
+        .panel {
+            background-color: var(--surface);
+            border: 1px solid var(--border);
+        }
+
+        .panel-subtle {
+            background-color: var(--surface-subtle);
+            border: 1px solid var(--border);
+        }
+
+        @keyframes flash-anim {
+            0% { opacity: 0.7; }
+            100% { opacity: 0; }
+        }
+        .flash-effect {
+            animation: flash-anim 0.28s ease-out forwards;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 4px;
+            border-radius: 999px;
+            background: var(--track-bg);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--thumb-bg);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+    </style>
+</head>
+<body class="min-h-screen text-zinc-900 dark:text-zinc-100 font-sans antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+
+    <div class="fixed inset-0 dot-bg pointer-events-none z-0"></div>
+
+    <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-5">
+
+        <!-- Minimal Top Navigation Bar -->
+        <header class="panel rounded-xl px-4 py-2.5 mb-6 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="2" y="2" width="4.5" height="4.5" rx="1" fill="currentColor"/>
+                        <rect x="9.5" y="2" width="4.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.45"/>
+                        <rect x="2" y="9.5" width="4.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.45"/>
+                        <rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div class="flex items-baseline gap-2.5 min-w-0">
+                    <span class="text-sm font-semibold tracking-tight shrink-0">YOLO Vision</span>
+                    <span id="headerClassesSubtitle" class="hidden sm:inline text-xs text-zinc-400 dark:text-zinc-500 truncate max-w-[260px]">
+                        Memuat model...
+                    </span>
+                </div>
+            </div>
+
+            <nav class="flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-xs shrink-0">
+                <a href="/upload" id="navUploadLink" class="px-3 py-1.5 rounded-md font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">
+                    Gambar
+                </a>
+                <a href="/realtime" class="px-3 py-1.5 rounded-md font-medium bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm">
+                    Kamera Live
+                </a>
+            </nav>
+
+            <div class="flex items-center gap-3 shrink-0">
+                <span class="hidden md:inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                    <span id="headerModelDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span id="headerModelName">model.pt</span>
+                </span>
+                <button id="themeToggle" type="button" aria-label="Ganti tema"
+                    class="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-400 transition-colors">
+                    <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+                    </svg>
+                    <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Workbench Grid -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- LEFT (8 Cols): Clean Camera Viewport & Control Bar -->
+            <section id="viewfinderCard" class="lg:col-span-8 panel rounded-xl overflow-hidden shadow-sm">
+
+                <div class="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-3 min-h-[44px]">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="hudLiveDot" class="w-2 h-2 rounded-full bg-zinc-400 animate-pulse shrink-0"></span>
+                        <span id="hudCameraName" class="text-xs font-medium text-zinc-700 dark:text-zinc-200 truncate">
+                            Menghubungkan kamera...
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-3 shrink-0">
+                        <div class="text-xs font-mono tabular text-zinc-400 dark:text-zinc-500 flex items-center gap-2">
+                            <span id="hudResolution">720p</span>
+                            <span>·</span>
+                            <span id="hudFps" class="text-zinc-700 dark:text-zinc-300 font-medium">0.0 FPS</span>
+                            <span class="hidden sm:inline">·</span>
+                            <span id="hudLatency" class="hidden sm:inline">0 ms</span>
+                        </div>
+
+                        <button type="button" id="btnFullscreen" title="Layar penuh" aria-label="Layar penuh"
+                            class="w-7 h-7 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 transition-colors">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 3 21 3 21 9"/>
+                                <polyline points="9 21 3 21 3 15"/>
+                                <line x1="21" y1="3" x2="14" y2="10"/>
+                                <line x1="3" y1="21" x2="10" y2="14"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="videoStage" class="relative aspect-video bg-[#09090b] flex items-center justify-center overflow-hidden">
+                    <img id="videoStream" src="/video_stream" alt="Stream Kamera"
+                        class="w-full h-full object-contain select-none" />
+
+                    <div id="flashLayer" class="hidden absolute inset-0 bg-white pointer-events-none z-20"></div>
+
+                    <div id="standbyOverlay" class="hidden absolute inset-0 bg-[#0d0d0f] flex flex-col items-center justify-center text-center px-6 z-10">
+                        <p id="standbyTitle" class="text-sm font-medium text-zinc-200 mb-1">Kamera Dihentikan</p>
+                        <p id="standbyDesc" class="text-xs text-zinc-500 max-w-sm leading-relaxed">
+                            Klik tombol Mulai di bawah untuk menyalakan kembali stream kamera.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800/90 bg-zinc-50/50 dark:bg-zinc-900/30 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="cameraSelect" aria-label="Sumber kamera"
+                            class="h-9 text-xs font-medium rounded-lg px-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 min-w-[185px] max-w-[235px] truncate">
+                            <option value="">Memuat kamera...</option>
+                        </select>
+
+                        <button type="button" id="btnRefreshCams" title="Pindai ulang perangkat kamera" aria-label="Pindai ulang kamera"
+                            class="w-9 h-9 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 transition-colors">
+                            <svg id="refreshIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="23 4 23 10 17 10"/>
+                                <polyline points="1 20 1 14 7 14"/>
+                                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                            </svg>
+                        </button>
+
+                        <div class="inline-flex items-center p-0.5 h-9 rounded-lg bg-zinc-200/70 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-mono">
+                            <button type="button" data-res="480p" class="res-btn px-2.5 h-full rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200">
+                                480p
+                            </button>
+                            <button type="button" data-res="720p" class="res-btn px-2.5 h-full rounded-md font-medium bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm">
+                                720p
+                            </button>
+                            <button type="button" data-res="1080p" class="res-btn px-2.5 h-full rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200">
+                                1080p
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="btnMirror" title="Cerminkan horizontal"
+                            class="h-9 px-3 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 transition-colors">
+                            Mirror
+                        </button>
+
+                        <button type="button" id="btnSnapshot" title="Unduh tangkapan layar saat ini"
+                            class="h-9 px-3 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 transition-colors inline-flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="7 10 12 15 17 10"/>
+                                <line x1="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                            <span class="hidden sm:inline">Snapshot</span>
+                        </button>
+
+                        <button type="button" id="btnToggleStream"
+                            class="h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 transition-colors inline-flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-[2px] bg-red-500"></span>
+                            <span>Hentikan</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT (4 Cols): Clean Inspector Panel -->
+            <aside class="lg:col-span-4 space-y-4">
+
+                <!-- Plug-and-Play Model Selector (.pt) -->
+                <div class="panel rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Model YOLO (.pt)</h2>
+                        <div class="flex items-center gap-2">
+                            <input type="file" id="modelFileInput" accept=".pt" class="hidden" />
+                            <button type="button" id="btnUploadModel" title="Unggah file .pt ke folder model/"
+                                class="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors">
+                                + Unggah .pt
+                            </button>
+                            <span class="text-zinc-300 dark:text-zinc-700">|</span>
+                            <button type="button" id="btnReloadModels" title="Pindai ulang folder model/"
+                                class="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors">
+                                Muat Ulang
+                            </button>
+                        </div>
+                    </div>
+
+                    <select id="modelSelect" aria-label="Pilih model YOLO"
+                        class="w-full h-9 text-xs font-mono rounded-lg px-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600">
+                        <option value="">Memuat daftar model...</option>
+                    </select>
+
+                    <p id="modelEmptyNotice" class="hidden mt-2.5 text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">
+                        Belum ada file <code>.pt</code> di folder <code>model/</code>. Salin file model Anda ke folder <code>model/</code> atau klik <strong>+ Unggah .pt</strong>.
+                    </p>
+                </div>
+
+                <!-- Dynamic Object Summary Strip -->
+                <div class="panel rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Ringkasan Objek</h2>
+                        <span id="liveTotalBadge" class="text-xs font-mono tabular text-zinc-500 dark:text-zinc-400">0 aktif</span>
+                    </div>
+
+                    <div id="classSummaryGrid" class="grid grid-cols-3 gap-2.5 max-h-[210px] overflow-y-auto pr-0.5">
+                        <p class="col-span-3 text-xs text-zinc-400 dark:text-zinc-500 py-2 text-center">
+                            Memuat kelas model...
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Confidence Threshold Setting -->
+                <div class="panel rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <label for="confSlider" class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Ambang Akurasi
+                        </label>
+                        <span id="confBadge" class="text-xs font-mono tabular font-medium text-zinc-800 dark:text-zinc-200">45%</span>
+                    </div>
+                    <input type="range" id="confSlider" min="15" max="90" value="45" step="5" class="w-full" />
+                </div>
+
+                <!-- Live Detections List -->
+                <div class="panel rounded-xl p-4 shadow-sm">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-3">
+                        Objek di Layar
+                    </h2>
+
+                    <div id="liveDetectionsList" class="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 min-h-[150px] max-h-[280px] overflow-y-auto">
+                        <p class="text-xs text-zinc-400 dark:text-zinc-500 py-6 text-center">
+                            Arahkan kamera ke objek untuk melihat hasil.
+                        </p>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-zinc-400 dark:text-zinc-500 px-1 leading-relaxed">
+                    Tips: Hubungkan ponsel ke <strong>Camo Studio</strong> lalu pilih perangkat <em>Camo</em> dan resolusi <em>720p</em> atau <em>1080p</em> untuk gambar tajam.
+                </p>
+
+            </aside>
+        </main>
+    </div>
+
+    <script>
+        const htmlEl = document.documentElement;
+        const savedTheme = localStorage.getItem('sv_theme') || 'dark';
+        htmlEl.classList.toggle('dark', savedTheme !== 'light');
+
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            const isDark = htmlEl.classList.toggle('dark');
+            localStorage.setItem('sv_theme', isDark ? 'dark' : 'light');
+        });
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // DOM References
+        const cameraSelect = document.getElementById('cameraSelect');
+        const btnRefreshCams = document.getElementById('btnRefreshCams');
+        const refreshIcon = document.getElementById('refreshIcon');
+        const resButtons = document.querySelectorAll('.res-btn');
+        const btnMirror = document.getElementById('btnMirror');
+        const btnSnapshot = document.getElementById('btnSnapshot');
+        const btnToggleStream = document.getElementById('btnToggleStream');
+        const videoStream = document.getElementById('videoStream');
+        const videoStage = document.getElementById('videoStage');
+        const standbyOverlay = document.getElementById('standbyOverlay');
+        const standbyTitle = document.getElementById('standbyTitle');
+        const standbyDesc = document.getElementById('standbyDesc');
+        const hudLiveDot = document.getElementById('hudLiveDot');
+        const hudCameraName = document.getElementById('hudCameraName');
+        const hudResolution = document.getElementById('hudResolution');
+        const hudFps = document.getElementById('hudFps');
+        const hudLatency = document.getElementById('hudLatency');
+        const confSlider = document.getElementById('confSlider');
+        const confBadge = document.getElementById('confBadge');
+        const liveTotalBadge = document.getElementById('liveTotalBadge');
+        const liveDetectionsList = document.getElementById('liveDetectionsList');
+        const flashLayer = document.getElementById('flashLayer');
+        const btnFullscreen = document.getElementById('btnFullscreen');
+
+        const modelSelect = document.getElementById('modelSelect');
+        const btnReloadModels = document.getElementById('btnReloadModels');
+        const btnUploadModel = document.getElementById('btnUploadModel');
+        const modelFileInput = document.getElementById('modelFileInput');
+        const modelEmptyNotice = document.getElementById('modelEmptyNotice');
+        const classSummaryGrid = document.getElementById('classSummaryGrid');
+        const headerClassesSubtitle = document.getElementById('headerClassesSubtitle');
+        const headerModelName = document.getElementById('headerModelName');
+        const headerModelDot = document.getElementById('headerModelDot');
+
+        let isStreaming = true;
+        let mirrorEnabled = false;
+        let activeResolution = '720p';
+        let activeClasses = [];
+        let lastModelSignature = '';
+
+        function applyModelInfo(modelInfo, counts = {}) {
+            if (!modelInfo) return;
+            const models = modelInfo.available_models || [];
+            activeClasses = modelInfo.classes || [];
+
+            const sig = JSON.stringify({
+                active: modelInfo.active_model,
+                list: models.map(m => m.filename),
+                cls: activeClasses.map(c => c.name)
+            });
+
+            if (sig !== lastModelSignature) {
+                lastModelSignature = sig;
+                modelSelect.innerHTML = '';
+
+                if (models.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'Tidak ada file .pt di folder model/';
+                    modelSelect.appendChild(opt);
+                    modelEmptyNotice.classList.remove('hidden');
+                    headerModelDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+                    headerModelName.textContent = 'Tanpa Model';
+                    headerClassesSubtitle.textContent = 'Masukkan file .pt ke folder model/';
+                    classSummaryGrid.className = 'grid grid-cols-1 gap-2';
+                    classSummaryGrid.innerHTML = '<p class="text-xs text-zinc-400 dark:text-zinc-500 py-2 text-center">Belum ada kelas objek.</p>';
+                    return;
+                }
+
+                modelEmptyNotice.classList.add('hidden');
+                models.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.filename;
+                    opt.textContent = `${m.filename} (${m.size_mb} MB)`;
+                    if (m.filename === modelInfo.active_model) opt.selected = true;
+                    modelSelect.appendChild(opt);
+                });
+
+                headerModelDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+                headerModelName.textContent = modelInfo.active_model || 'Aktif';
+
+                const labels = activeClasses.map(c => c.label);
+                headerClassesSubtitle.textContent = labels.length <= 5
+                    ? labels.join(' · ')
+                    : `${labels.slice(0, 4).join(' · ')} +${labels.length - 4} kelas`;
+
+                const n = activeClasses.length;
+                const colCls = n === 1 ? 'grid-cols-1'
+                    : (n === 2 || n === 4) ? 'grid-cols-2'
+                    : 'grid-cols-3';
+                classSummaryGrid.className = `grid ${colCls} gap-2.5 max-h-[210px] overflow-y-auto pr-0.5`;
+
+                classSummaryGrid.innerHTML = activeClasses.map(c => `
+                    <div class="panel-subtle rounded-lg p-3 min-w-0">
+                        <div data-cls-count="${escapeHtml(c.name)}" class="text-xl font-semibold font-mono tabular">0</div>
+                        <div class="flex items-center gap-1.5 mt-1 min-w-0">
+                            <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(c.hex)}"></span>
+                            <span class="text-xs text-zinc-600 dark:text-zinc-400 truncate" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Update count numbers in-place without rebuilding DOM every 380ms
+            activeClasses.forEach(c => {
+                const el = classSummaryGrid.querySelector(`[data-cls-count="${CSS.escape(c.name)}"]`);
+                if (el) el.textContent = counts[c.name] || 0;
+            });
+        }
+
+        async function loadModels(refresh = false) {
+            try {
+                const res = await fetch(`/api/models?refresh=${refresh ? '1' : '0'}`);
+                const info = await res.json();
+                applyModelInfo(info, {});
+            } catch (err) {
+                console.error('Gagal memuat daftar model:', err);
+            }
+        }
+
+        modelSelect.addEventListener('change', async () => {
+            if (!modelSelect.value) return;
+            try {
+                const res = await fetch('/api/models/select', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename: modelSelect.value })
+                });
+                const data = await res.json();
+                if (res.ok && data.model) {
+                    applyModelInfo(data.model, {});
+                }
+            } catch (err) {
+                console.error('Gagal mengganti model:', err);
+            }
+        });
+
+        btnReloadModels.addEventListener('click', () => loadModels(true));
+        btnUploadModel.addEventListener('click', () => modelFileInput.click());
+
+        modelFileInput.addEventListener('change', async (e) => {
+            const ptFile = e.target.files && e.target.files[0];
+            if (!ptFile) return;
+            const fd = new FormData();
+            fd.append('file', ptFile);
+            try {
+                const res = await fetch('/api/models/upload', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (res.ok && data.model) {
+                    applyModelInfo(data.model, {});
+                }
+            } catch (err) {
+                console.error('Gagal mengunggah model:', err);
+            } finally {
+                modelFileInput.value = '';
+            }
+        });
+
+        function highlightResolutionPill(resKey) {
+            activeResolution = resKey;
+            const activeCls = 'res-btn px-2.5 h-full rounded-md font-medium bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm';
+            const idleCls = 'res-btn px-2.5 h-full rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200';
+            resButtons.forEach(btn => {
+                btn.className = btn.dataset.res === resKey ? activeCls : idleCls;
+            });
+        }
+
+        async function loadCameras(forceRefresh = false) {
+            refreshIcon.classList.add('animate-spin');
+            try {
+                const res = await fetch(`/api/cameras?refresh=${forceRefresh ? '1' : '0'}`);
+                const data = await res.json();
+                const cameras = data.cameras || [];
+                const stats = data.stats || {};
+
+                cameraSelect.innerHTML = '';
+                cameras.forEach(cam => {
+                    const opt = document.createElement('option');
+                    opt.value = cam.id;
+                    opt.textContent = cam.is_camo ? `${cam.name} (Kamera Eksternal)` : cam.name;
+                    if (cam.id === stats.camera_id) opt.selected = true;
+                    cameraSelect.appendChild(opt);
+                });
+
+                if (stats.resolution_preset) highlightResolutionPill(stats.resolution_preset);
+                if (stats.conf_threshold) {
+                    const pct = Math.round(stats.conf_threshold * 100);
+                    confSlider.value = pct;
+                    confBadge.textContent = `${pct}%`;
+                }
+                mirrorEnabled = Boolean(stats.mirror);
+                updateMirrorUI();
+                if (stats.model) applyModelInfo(stats.model, stats.counts || {});
+            } catch (err) {
+                console.error('Gagal memuat kamera:', err);
+            } finally {
+                setTimeout(() => refreshIcon.classList.remove('animate-spin'), 300);
+            }
+        }
+
+        function updateMirrorUI() {
+            if (mirrorEnabled) {
+                btnMirror.className = 'h-9 px-3 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border border-zinc-900 dark:border-zinc-100 transition-colors';
+            } else {
+                btnMirror.className = 'h-9 px-3 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 transition-colors';
+            }
+        }
+
+        async function applyCameraConfig(payload, reconnectStream = false) {
+            try {
+                await fetch('/api/camera/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (reconnectStream && isStreaming) reloadMjpegStream();
+            } catch (err) {
+                console.error('Gagal memperbarui konfigurasi:', err);
+            }
+        }
+
+        function reloadMjpegStream() {
+            standbyOverlay.classList.add('hidden');
+            hudLiveDot.className = 'w-2 h-2 rounded-full bg-zinc-400 animate-pulse shrink-0';
+            hudCameraName.textContent = 'Menyambungkan kamera...';
+            videoStream.src = `/video_stream?t=${Date.now()}`;
+        }
+
+        cameraSelect.addEventListener('change', () => {
+            applyCameraConfig({ camera_id: cameraSelect.value, auto_start: isStreaming }, true);
+        });
+
+        btnRefreshCams.addEventListener('click', () => loadCameras(true));
+
+        resButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const resKey = btn.dataset.res;
+                highlightResolutionPill(resKey);
+                applyCameraConfig({ resolution: resKey, auto_start: isStreaming }, true);
+            });
+        });
+
+        btnMirror.addEventListener('click', () => {
+            mirrorEnabled = !mirrorEnabled;
+            updateMirrorUI();
+            applyCameraConfig({ mirror: mirrorEnabled });
+        });
+
+        let confDebounce = null;
+        confSlider.addEventListener('input', () => {
+            confBadge.textContent = `${confSlider.value}%`;
+            clearTimeout(confDebounce);
+            confDebounce = setTimeout(() => {
+                applyCameraConfig({ conf: parseInt(confSlider.value, 10) / 100 });
+            }, 150);
+        });
+
+        function updateStreamButtonUI() {
+            if (isStreaming) {
+                btnToggleStream.className = 'h-9 px-3.5 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 transition-colors inline-flex items-center gap-2';
+                btnToggleStream.innerHTML = '<span class="w-2 h-2 rounded-[2px] bg-red-500"></span><span>Hentikan</span>';
+                standbyOverlay.classList.add('hidden');
+            } else {
+                btnToggleStream.className = 'h-9 px-4 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-colors inline-flex items-center gap-2';
+                btnToggleStream.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Mulai</span>';
+                standbyTitle.textContent = 'Kamera Dihentikan';
+                standbyDesc.textContent = 'Klik tombol Mulai di bawah untuk menyalakan kembali stream kamera.';
+                standbyOverlay.classList.remove('hidden');
+                hudLiveDot.className = 'w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-600 shrink-0';
+                hudCameraName.textContent = 'Standby';
+                hudFps.textContent = '0.0 FPS';
+            }
+        }
+
+        btnToggleStream.addEventListener('click', async () => {
+            if (isStreaming) {
+                isStreaming = false;
+                videoStream.removeAttribute('src');
+                updateStreamButtonUI();
+                await fetch('/api/camera/stop', { method: 'POST' });
+            } else {
+                isStreaming = true;
+                updateStreamButtonUI();
+                await fetch('/api/camera/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        camera_id: cameraSelect.value || undefined,
+                        resolution: activeResolution,
+                        conf: parseInt(confSlider.value, 10) / 100,
+                        mirror: mirrorEnabled
+                    })
+                });
+                reloadMjpegStream();
+            }
+        });
+
+        btnSnapshot.addEventListener('click', () => {
+            if (!isStreaming) return;
+            flashLayer.classList.remove('hidden', 'flash-effect');
+            void flashLayer.offsetWidth;
+            flashLayer.classList.add('flash-effect');
+            setTimeout(() => flashLayer.classList.add('hidden'), 300);
+            window.location.href = `/api/snapshot?t=${Date.now()}`;
+        });
+
+        btnFullscreen.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                videoStage.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        async function pollRealtimeStats() {
+            if (!isStreaming) return;
+            try {
+                const res = await fetch('/api/realtime/stats');
+                const stats = await res.json();
+
+                if (stats.status === 'streaming') {
+                    standbyOverlay.classList.add('hidden');
+                    hudLiveDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                    hudCameraName.textContent = stats.is_camo ? `${stats.camera_name} · Eksternal` : stats.camera_name;
+                    hudResolution.textContent = stats.actual_resolution !== '-' ? stats.actual_resolution : stats.resolution_preset;
+                    hudFps.textContent = `${(stats.fps || 0).toFixed(1)} FPS`;
+                    hudLatency.textContent = `${(stats.inference_ms || 0).toFixed(0)} ms`;
+                } else if (stats.status === 'error') {
+                    hudLiveDot.className = 'w-2 h-2 rounded-full bg-red-500 shrink-0';
+                    hudCameraName.textContent = 'Kamera tidak tersedia';
+                    standbyTitle.textContent = 'Tidak Dapat Membuka Kamera';
+                    standbyDesc.textContent = stats.error || 'Pastikan kamera / Camo Studio aktif dan tidak digunakan aplikasi lain.';
+                    standbyOverlay.classList.remove('hidden');
+                }
+
+                if (stats.model) {
+                    applyModelInfo(stats.model, stats.counts || {});
+                }
+
+                const dets = stats.detections || [];
+                liveTotalBadge.textContent = `${dets.length} aktif`;
+
+                if (dets.length === 0) {
+                    liveDetectionsList.innerHTML = `
+                        <p class="text-xs text-zinc-400 dark:text-zinc-500 py-6 text-center">
+                            Arahkan kamera ke objek untuk melihat hasil.
+                        </p>
+                    `;
+                } else {
+                    liveDetectionsList.innerHTML = dets.map((d, i) => {
+                        const dotColor = d.hex || '#71717a';
+                        const label = d.label || d.class;
+                        const pct = (d.confidence * 100).toFixed(1);
+                        const boxStr = d.box.map(v => Math.round(v)).join(', ');
+
+                        return `
+                            <div class="py-2.5 first:pt-0 last:pb-0">
+                                <div class="flex items-center justify-between text-xs mb-1.5">
+                                    <div class="flex items-center gap-2 font-medium">
+                                        <span class="text-zinc-400 font-mono tabular">${i + 1}.</span>
+                                        <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(dotColor)}"></span>
+                                        <span>${escapeHtml(label)}</span>
+                                    </div>
+                                    <span class="font-mono tabular font-medium text-zinc-700 dark:text-zinc-200">${pct}%</span>
+                                </div>
+                                <div class="w-full h-1 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-1">
+                                    <div class="h-full rounded-full bg-zinc-800 dark:bg-zinc-200" style="width:${pct}%"></div>
+                                </div>
+                                <div class="text-[11px] font-mono tabular text-zinc-400 dark:text-zinc-500">
+                                    [${boxStr}]
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            } catch {
+                // Silent retry
+            }
+        }
+
+        document.getElementById('navUploadLink').addEventListener('click', () => {
+            if (navigator.sendBeacon) navigator.sendBeacon('/api/camera/stop');
+        });
+        window.addEventListener('pagehide', () => {
+            if (navigator.sendBeacon) navigator.sendBeacon('/api/camera/stop');
+        });
+
+        loadModels(false);
+        loadCameras(false);
+        setInterval(pollRealtimeStats, 380);
+    </script>
+</body>
+</html>
