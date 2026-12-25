@@ -10,34 +10,40 @@ echo.
 
 if not exist "app.py" goto :ERR_NOT_EXTRACTED
 
-:: 1. Gunakan .venv HANYA JIKA modul cv2, flask, dan ultralytics benar-benar sudah lengkap di dalamnya
+:: 1. Gunakan .venv HANYA JIKA modul flask, cv2, dan ultralytics terbukti menghasilkan output valid
 if not exist ".venv\Scripts\python.exe" goto :CHECK_EXISTING_ENV
-".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :USE_VENV
-echo [INFO] Environment .venv ditemukan tetapi paketnya belum lengkap (mis. cv2 belum ada).
-echo        Mencari environment Python lain di laptop ini...
+".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_VENV
+echo [INFO] Folder .venv ditemukan tetapi paket di dalamnya belum lengkap.
+echo        Mencari runtime Python lain yang sudah lengkap di laptop ini...
 echo.
 
 :CHECK_EXISTING_ENV
-:: 2. Cek apakah Python aktif (Global / Conda) sudah punya semua paket tanpa perlu download ulang
-python -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :USE_STD_PY
+:: 2. Cek apakah Python aktif (Global / Conda / py launcher) sudah memiliki paket lengkap
+python -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_STD_PY
 
-py -3.12 -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :USE_PY312
+py -3 -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_PY3
 
-py -3.11 -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :USE_PY311
+py -3.12 -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_PY312
 
-py -3.10 -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :USE_PY310
+py -3.11 -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_PY311
 
-:: 3. Jika belum lengkap, jalankan setup.bat pintar (otomatis mewarisi OpenCV yang sudah ada!)
-echo [INFO] Melengkapi paket yang dibutuhkan melalui setup.bat...
+py -3.10 -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_PY310
+
+py -3.13 -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :USE_PY313
+
+:: 3. Jalankan setup.bat untuk melengkapi paket
+echo [INFO] Menjalankan setup.bat untuk menyiapkan paket yang dibutuhkan...
 echo.
 call "%~dp0setup.bat"
-".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics" >nul 2>&1
-if errorlevel 1 goto :END_FAIL
+".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% NEQ 0 goto :END_FAIL
 
 :USE_VENV
 set "RUN_PY=.venv\Scripts\python.exe"
@@ -45,6 +51,10 @@ goto :START_APP
 
 :USE_STD_PY
 set "RUN_PY=python"
+goto :START_APP
+
+:USE_PY3
+set "RUN_PY=py -3"
 goto :START_APP
 
 :USE_PY312
@@ -57,6 +67,10 @@ goto :START_APP
 
 :USE_PY310
 set "RUN_PY=py -3.10"
+goto :START_APP
+
+:USE_PY313
+set "RUN_PY=py -3.13"
 goto :START_APP
 
 :START_APP
@@ -76,6 +90,6 @@ exit /b 1
 
 :END_FAIL
 echo.
-echo [ERROR] Paket Python (cv2 / ultralytics / flask) belum terpasang sepenuhnya.
+echo [ERROR] Aplikasi belum dapat dijalankan karena paket Python belum lengkap.
 pause
 exit /b 1

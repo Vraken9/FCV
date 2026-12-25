@@ -15,40 +15,59 @@ if not exist "app.py" goto :ERR_NOT_EXTRACTED
 set "PY_CMD="
 set "REUSE_FLAG="
 
-:: Prioritas 1: Cari Python yang SUDAH memiliki cv2 / ultralytics agar tidak perlu download ulang ratusan MB!
-python -c "import sys, cv2; assert sys.version_info >= (3, 9)" >nul 2>&1
-if not errorlevel 1 goto :REUSE_STD_PY
+:: CATATAN TEKNIS WINDOWS CMD:
+:: Launcher "py" terbaru (Python Install Manager) mengembalikan exit code NEGATIF saat versi tidak ditemukan,
+:: sehingga "if not errorlevel 1" akan salah menganggapnya sukses.
+:: Karena itu, kita memvalidasi output token "__PYOK__" / "__CVOK__" secara langsung via findstr.
 
-py -3.12 -c "import cv2" >nul 2>&1
-if not errorlevel 1 goto :REUSE_PY312
+:: =========================================================================
+:: PRIORITAS 1: Cari Python yang SUDAH punya OpenCV (cv2) -> Hemat Kuota!
+:: =========================================================================
+python -c "import sys, cv2; assert sys.version_info >= (3, 9); print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_STD_PY
 
-py -3.11 -c "import cv2" >nul 2>&1
-if not errorlevel 1 goto :REUSE_PY311
+py -3 -c "import sys, cv2; assert sys.version_info >= (3, 9); print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_PY3
 
-py -3.10 -c "import cv2" >nul 2>&1
-if not errorlevel 1 goto :REUSE_PY310
+py -3.12 -c "import cv2; print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_PY312
 
-:: Prioritas 2: Pilih Python 64-bit versi stabil (3.12 / 3.11 / 3.10) untuk kompatibilitas terbaik PyTorch & OpenCV
-py -3.12 -c "import sys, struct; assert struct.calcsize('P')*8 == 64" >nul 2>&1
-if not errorlevel 1 goto :FRESH_PY312
+py -3.11 -c "import cv2; print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_PY311
 
-py -3.11 -c "import sys, struct; assert struct.calcsize('P')*8 == 64" >nul 2>&1
-if not errorlevel 1 goto :FRESH_PY311
+py -3.10 -c "import cv2; print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_PY310
 
-py -3.10 -c "import sys, struct; assert struct.calcsize('P')*8 == 64" >nul 2>&1
-if not errorlevel 1 goto :FRESH_PY310
+py -3.13 -c "import cv2; print('__CV' + 'OK__')" 2>nul | findstr "__CVOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :REUSE_PY313
 
-:: Prioritas 3: Python standar yang tersedia di PATH
-python -c "import sys; assert sys.version_info >= (3, 9)" >nul 2>&1
-if not errorlevel 1 goto :FRESH_STD_PY
+:: =========================================================================
+:: PRIORITAS 2: Cari Python 64-bit yang benar-benar terinstal (Fresh Setup)
+:: =========================================================================
+py -3.12 -c "import sys, struct; assert struct.calcsize('P')*8 == 64; print('__PY' + 'OK__')" 2>nul | findstr "__PYOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :FRESH_PY312
 
-py -3 -c "import sys; assert sys.version_info >= (3, 9)" >nul 2>&1
-if not errorlevel 1 goto :FRESH_PY3
+py -3.11 -c "import sys, struct; assert struct.calcsize('P')*8 == 64; print('__PY' + 'OK__')" 2>nul | findstr "__PYOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :FRESH_PY311
+
+py -3.10 -c "import sys, struct; assert struct.calcsize('P')*8 == 64; print('__PY' + 'OK__')" 2>nul | findstr "__PYOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :FRESH_PY310
+
+python -c "import sys; assert sys.version_info >= (3, 9); print('__PY' + 'OK__')" 2>nul | findstr "__PYOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :FRESH_STD_PY
+
+py -3 -c "import sys; assert sys.version_info >= (3, 9); print('__PY' + 'OK__')" 2>nul | findstr "__PYOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :FRESH_PY3
 
 goto :ERR_NO_PYTHON
 
 :REUSE_STD_PY
 set "PY_CMD=python"
+set "REUSE_FLAG=--system-site-packages"
+goto :FOUND_PYTHON
+
+:REUSE_PY3
+set "PY_CMD=py -3"
 set "REUSE_FLAG=--system-site-packages"
 goto :FOUND_PYTHON
 
@@ -64,6 +83,11 @@ goto :FOUND_PYTHON
 
 :REUSE_PY310
 set "PY_CMD=py -3.10"
+set "REUSE_FLAG=--system-site-packages"
+goto :FOUND_PYTHON
+
+:REUSE_PY313
+set "PY_CMD=py -3.13"
 set "REUSE_FLAG=--system-site-packages"
 goto :FOUND_PYTHON
 
@@ -88,39 +112,41 @@ set "PY_CMD=py -3"
 goto :FOUND_PYTHON
 
 :FOUND_PYTHON
-echo [1/4] Interpreter Python yang dipilih: %PY_CMD%
+echo [1/4] Interpreter Python yang terdeteksi valid: %PY_CMD%
 %PY_CMD% --version
-if defined REUSE_FLAG echo       [HEMAT KUOTA] OpenCV terdeteksi di laptop ini! Mewarisi paket yang sudah ada...
+if defined REUSE_FLAG echo       [HEMAT KUOTA] OpenCV sudah ada di Python ini! Mewarisi paket...
 echo.
 
-:: Jika .venv sudah ada tapi rusak / belum punya cv2, bangun ulang agar mewarisi paket dengan benar
+:: Cek apakah .venv sudah ada dan benar-benar berfungsi
 if not exist ".venv\Scripts\python.exe" goto :CREATE_VENV
-".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics" >nul 2>&1
-if not errorlevel 1 goto :VENV_COMPLETE
+".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__')" 2>nul | findstr "__ALLOK__" >nul
+if %ERRORLEVEL% EQU 0 goto :VENV_COMPLETE
 
-echo [INFO] Folder .venv sebelumnya belum lengkap. Memperbarui konfigurasi .venv...
+echo [INFO] Folder .venv lama belum lengkap. Membangun ulang .venv...
 rmdir /s /q ".venv" >nul 2>&1
 
 :CREATE_VENV
 echo [2/4] Menyiapkan Virtual Environment .venv %REUSE_FLAG% ...
 %PY_CMD% -m venv ".venv" %REUSE_FLAG%
-if errorlevel 1 goto :ERR_VENV
-if not exist ".venv\Scripts\python.exe" goto :ERR_VENV
+if %ERRORLEVEL% NEQ 0 goto :ERR_VENV
+
+".venv\Scripts\python.exe" -c "print('__VENV' + 'OK__')" 2>nul | findstr "__VENVOK__" >nul
+if %ERRORLEVEL% NEQ 0 goto :ERR_VENV
 goto :INSTALL_DEPS
 
 :VENV_COMPLETE
-echo [2/4] Virtual Environment .venv sudah ada dan lengkap.
+echo [2/4] Virtual Environment .venv sudah lengkap.
 
 :INSTALL_DEPS
 echo.
-echo [3/4] Memeriksa dan melengkapi paket yang belum terpasang...
+echo [3/4] Memeriksa dan menginstal paket dari requirements.txt...
 ".venv\Scripts\python.exe" -m pip install -r "requirements.txt"
-if errorlevel 1 goto :ERR_PIP
+if %ERRORLEVEL% NEQ 0 goto :ERR_PIP
 
 echo.
-echo [4/4] Memverifikasi modul Flask, OpenCV (cv2), dan Ultralytics YOLO...
-".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics; print('      Semua modul terverifikasi OK! OpenCV:', cv2.__version__)"
-if errorlevel 1 goto :ERR_VERIFY
+echo [4/4] Memverifikasi modul Flask, OpenCV, dan Ultralytics YOLO...
+".venv\Scripts\python.exe" -c "import flask, cv2, ultralytics; print('__ALL' + 'OK__', cv2.__version__)" | findstr "__ALLOK__"
+if %ERRORLEVEL% NEQ 0 goto :ERR_VERIFY
 
 if not exist "model" mkdir "model"
 
@@ -142,32 +168,45 @@ pause
 exit /b 1
 
 :ERR_NO_PYTHON
-echo [ERROR] Python versi 3.9 - 3.12 tidak ditemukan di laptop ini!
-echo Silakan instal Python 3.11 atau 3.12 (64-bit) dari https://www.python.org/downloads/
-echo PENTING: Centang "Add python.exe to PATH" saat instalasi.
+echo [ERROR] Runtime Python 3.9 - 3.13 yang aktif belum ditemukan di laptop ini!
+echo.
+echo Daftar runtime Python di laptop ini (jika memakai Python Install Manager):
+py list 2>nul
+echo.
+echo SOLUSI CEPAT:
+echo   - Jika perintah "py" sudah ada di laptop ini, buka CMD lalu ketik:
+echo       py install 3.12
+echo     Setelah selesai, klik 2x lagi setup.bat ini.
+echo   - Atau unduh installer Python 3.12 (64-bit) dari https://www.python.org/downloads/
+echo     dan centang "Add python.exe to PATH".
 echo.
 pause
 exit /b 1
 
 :ERR_VENV
 echo.
-echo [ERROR] Gagal membuat Virtual Environment .venv.
+echo [ERROR] Gagal membuat Virtual Environment .venv menggunakan "%PY_CMD%".
+echo Jika Anda memakai Python Install Manager baru, buka CMD dan jalankan:
+echo   py install 3.12
+echo Lalu jalankan ulang setup.bat.
+echo.
 pause
 exit /b 1
 
 :ERR_PIP
 echo.
-echo [ERROR] Gagal memasang sebagian paket dari requirements.txt.
-echo Catatan: Jika laptop memakai Python 3.13/3.14 terbaru dan gagal mengunduh PyTorch/OpenCV,
-echo          disarankan menggunakan Python 3.11 atau 3.12 (64-bit).
+echo [ERROR] Gagal mengunduh/memasang paket dari requirements.txt.
+echo Pastikan internet stabil. Jika laptop menggunakan Python 3.14 yang terlalu baru,
+echo jalankan "py install 3.12" di CMD agar menggunakan Python 3.12 yang stabil.
 echo.
 pause
 exit /b 1
 
 :ERR_VERIFY
 echo.
-echo [ERROR] Modul cv2 / ultralytics / flask masih belum terbaca di dalam .venv.
-echo Silakan cek pesan error di atas atau jalankan dari Anaconda Prompt jika memakai Conda.
+echo [ERROR] Modul flask / cv2 / ultralytics gagal dimuat.
+echo Jika muncul error DLL di Windows, instal Microsoft Visual C++ Redistributable x64:
+echo https://aka.ms/vs/17/release/vc_redist.x64.exe
 echo.
 pause
 exit /b 1
