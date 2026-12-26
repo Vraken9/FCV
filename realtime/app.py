@@ -14,7 +14,7 @@ _root_spec = importlib.util.spec_from_file_location(
 _root_module = importlib.util.module_from_spec(_root_spec)
 _root_spec.loader.exec_module(_root_module)
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=os.path.join(ROOT_DIR, "static"))
 _root_module.register_routes(app, default_page="realtime")
 
 if __name__ == "__main__":
