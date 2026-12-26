@@ -236,6 +236,9 @@ def draw_modern_detections(image, detections, style_lookup=None):
     Menggambar bounding box proporsional dan kontras tinggi untuk resolusi 480p hingga 4K,
     mendukung kelas objek dinamis dari model .pt mana pun.
     """
+    if not detections:
+        return image
+
     annotated = image.copy()
     h, w = annotated.shape[:2]
     scale = max(w, h) / 1000.0
@@ -625,24 +628,41 @@ class CameraDetectionEngine:
         except Exception:
             return 0, cv2.CAP_ANY, "any"
 
+    def _find_index_by_name(self, backend, expected_name):
+        if not HAS_CAMERA_ENUMERATOR or not expected_name:
+            return None
+        target = expected_name.strip().lower()
+        try:
+            for cam in enumerate_cameras(backend):
+                if (cam.name or "").strip().lower() == target:
+                    return int(cam.index)
+        except Exception:
+            pass
+        return None
+
     def _open_capture(self, cam_id, res_key):
         idx, primary_backend, _ = self._parse_camera_id(cam_id)
         target_w, target_h = RESOLUTION_PRESETS.get(res_key, (1280, 720))
 
-        # Susun urutan percobaan backend yang aman untuk Windows, macOS, dan Linux
-        candidates = [primary_backend]
+        with self.state_lock:
+            matched = next((c for c in self.camera_list_cache if c["id"] == cam_id), None)
+        expected_name = matched["name"] if matched else None
+
+        # Susun pasangan (backend, index) secara akurat agar kamera tidak tertukar saat fallback
+        attempts = [(primary_backend, idx)]
         if sys.platform.startswith("win"):
             alt = cv2.CAP_DSHOW if primary_backend == getattr(cv2, "CAP_MSMF", -1) else getattr(cv2, "CAP_MSMF", cv2.CAP_ANY)
-            if alt not in candidates:
-                candidates.append(alt)
-        if cv2.CAP_ANY not in candidates:
-            candidates.append(cv2.CAP_ANY)
+            alt_idx = self._find_index_by_name(alt, expected_name)
+            if alt_idx is not None:
+                attempts.append((alt, alt_idx))
+            elif not expected_name:
+                attempts.append((alt, idx))
 
-        for backend in candidates:
+        for backend, dev_idx in attempts:
             try:
-                cap = cv2.VideoCapture(idx, backend)
+                cap = cv2.VideoCapture(dev_idx, backend)
             except Exception:
-                cap = cv2.VideoCapture(idx)
+                cap = cv2.VideoCapture(dev_idx)
 
             if not cap.isOpened():
                 cap.release()
@@ -657,9 +677,12 @@ class CameraDetectionEngine:
             except Exception:
                 pass
 
-            ok, test_frame = cap.read()
-            if ok and test_frame is not None and test_frame.size > 0:
-                return cap, test_frame
+            # Beri hingga 3 kali percobaan baca untuk kamera virtual (mis. Camo) yang baru bangun
+            for _ in range(3):
+                ok, test_frame = cap.read()
+                if ok and test_frame is not None and test_frame.size > 0:
+                    return cap, test_frame
+                time.sleep(0.03)
 
             cap.release()
 
@@ -732,7 +755,7 @@ class CameraDetectionEngine:
                 t_infer0 = time.perf_counter()
                 with self.model_lock:
                     if self.model is not None:
-                        results = self.model(frame, imgsz=640, conf=conf, verbose=False)
+                        results = self.model(frame, imgsz=480, conf=conf, verbose=False)
                         detections, counts = self.extract_detections(results)
                         lookup_snapshot = dict(self.style_lookup)
                     else:
@@ -742,7 +765,7 @@ class CameraDetectionEngine:
 
                 annotated = draw_modern_detections(frame, detections, lookup_snapshot)
                 ok_jpg, buffer = cv2.imencode(
-                    ".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 88]
+                    ".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 84]
                 )
                 if not ok_jpg:
                     continue

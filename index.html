@@ -420,12 +420,13 @@
             const colCls = n === 1 ? 'grid-cols-1'
                 : (n === 2 || n === 4) ? 'grid-cols-2'
                 : 'grid-cols-3';
-            classSummaryGrid.className = `grid ${colCls} gap-2.5 max-h-[210px] overflow-y-auto pr-0.5`;
+            const scrollCls = n > 6 ? 'max-h-[240px] overflow-y-auto pr-0.5' : '';
+            classSummaryGrid.className = `grid ${colCls} gap-2.5 ${scrollCls}`.trim();
 
             classSummaryGrid.innerHTML = activeClasses.map(c => {
                 const val = counts[c.name] || 0;
                 return `
-                    <div class="panel-subtle rounded-lg p-3 min-w-0">
+                    <div class="panel-subtle rounded-lg p-3 min-w-0 min-h-[84px] flex flex-col justify-between">
                         <div class="text-xl font-semibold font-mono tabular">${val}</div>
                         <div class="flex items-center gap-1.5 mt-1 min-w-0">
                             <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(c.hex)}"></span>
@@ -505,13 +506,15 @@
 
         async function loadQuickCameras() {
             try {
-                const res = await fetch('/api/cameras');
+                const res = await fetch('/api/cameras?refresh=1');
                 const data = await res.json();
+                const activeId = (data.stats || {}).camera_id;
                 quickCameraSelect.innerHTML = '';
                 (data.cameras || []).forEach(cam => {
                     const opt = document.createElement('option');
                     opt.value = cam.id;
                     opt.textContent = cam.is_camo ? `${cam.name} (Eksternal)` : cam.name;
+                    if (cam.id === activeId) opt.selected = true;
                     quickCameraSelect.appendChild(opt);
                 });
             } catch {
